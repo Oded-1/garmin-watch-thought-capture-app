@@ -1,0 +1,17 @@
+<strings>
+    <string id="AppName">Quick Thought</string>
+
+    <string id="PropWebhookUrlTitle">Backend Webhook URL</string>
+    <string id="PropWebhookUrlPrompt">HTTPS URL ending in /thoughts</string>
+
+    <string id="PropApiKeyTitle">API Secret Key</string>
+    <string id="PropApiKeyPrompt">Must match your Cloudflare Worker API_KEY</string>
+
+    <string id="PropCategoriesTitle">Categories (comma-separated)</string>
+    <string id="PropCategoriesPrompt">e.g. Idea,To-do,Personal,Health</string>
+
+    <string id="PropHintsTitle">Quick Hints (comma-separated)</string>
+    <string id="PropHintsPrompt">e.g. call,text,buy,Mom,doctor</string>
+
+    <string id="PropAutoSyncTitle">Instant Sync on Save</string>
+</strings>

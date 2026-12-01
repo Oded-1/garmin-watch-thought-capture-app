@@ -1,0 +1,13 @@
+name = "garmin-thought-capture"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+
+[vars]
+# Free-tier Gemini Flash alias (always tracks latest Flash model)
+GEMINI_MODEL = "gemini-flash-latest"
+
+# Delivery provider ("email" now; easy to swap to "notion", "telegram", etc. later)
+DELIVERY_PROVIDER = "email"
+
+# Resend's free onboarding sender works immediately for sending to your own Resend account email
+FROM_EMAIL = "Quick Thought <onboarding@resend.dev>"

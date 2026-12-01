@@ -1,0 +1,7 @@
+<properties>
+    <property id="webhookUrl" type="string">https://YOUR-WORKER.workers.dev/thoughts</property>
+    <property id="apiKey" type="string">CHANGE_ME_SECRET</property>
+    <property id="categories" type="string">To-do,Respond,Idea,Personal,Health,School,Project,Shopping,Random</property>
+    <property id="hints" type="string">call,text,email,buy,check,look up,ask,fix,read,watch,write,plan,remember,Mom,Dad,friend,doctor,app</property>
+    <property id="autoSync" type="boolean">true</property>
+</properties>

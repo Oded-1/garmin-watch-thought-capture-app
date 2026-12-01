@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Garmin private signing keys & local secrets
+developer_key
+developer_key.der
+*.der
+*.pem
+watch-app/resources/settings/properties.xml
+
+# Garmin build outputs
+watch-app/bin/
+*.prg
+*.iq
+
+# Backend dependencies, local secrets & Wrangler cache
+backend/node_modules/
+backend/.wrangler/
+backend/.dev.vars

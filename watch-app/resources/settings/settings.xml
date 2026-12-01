@@ -1,0 +1,21 @@
+<settings>
+    <setting propertyKey="@Properties.webhookUrl" title="@Strings.PropWebhookUrlTitle" prompt="@Strings.PropWebhookUrlPrompt">
+        <settingConfig type="url" />
+    </setting>
+
+    <setting propertyKey="@Properties.apiKey" title="@Strings.PropApiKeyTitle" prompt="@Strings.PropApiKeyPrompt">
+        <settingConfig type="alphaNumeric" />
+    </setting>
+
+    <setting propertyKey="@Properties.categories" title="@Strings.PropCategoriesTitle" prompt="@Strings.PropCategoriesPrompt">
+        <settingConfig type="alphaNumeric" />
+    </setting>
+
+    <setting propertyKey="@Properties.hints" title="@Strings.PropHintsTitle" prompt="@Strings.PropHintsPrompt">
+        <settingConfig type="alphaNumeric" />
+    </setting>
+
+    <setting propertyKey="@Properties.autoSync" title="@Strings.PropAutoSyncTitle">
+        <settingConfig type="boolean" />
+    </setting>
+</settings>
