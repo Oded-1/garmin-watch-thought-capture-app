@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2025-10-01"
 
 [vars]
-# Free-tier Gemini Flash alias (always tracks latest Flash model)
-GEMINI_MODEL = "gemini-flash-latest"
+# Fast, high-availability free-tier Flash-Lite alias (falls back to gemini-flash-latest on 503)
+GEMINI_MODEL = "gemini-flash-lite-latest"
 
 # Delivery provider ("email" now; easy to swap to "notion", "telegram", etc. later)
 DELIVERY_PROVIDER = "email"

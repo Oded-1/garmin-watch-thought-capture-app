@@ -1,14 +1,14 @@
 import type { DigestPayload, Env, Thought } from "./types";
 
-interface GeminiSection {
+interface CleanedItem {
+  time: string;
   category: string;
-  items: { time: string; summary: string }[];
+  summary: string;
 }
 
 interface GeminiStructuredOutput {
-  subject: string;
-  highlights: string[];
-  sections: GeminiSection[];
+  headline: string;
+  items: CleanedItem[];
 }
 
 const CATEGORY_STYLES: Record<string, { bg: string; fg: string; border: string }> = {
@@ -20,11 +20,19 @@ const CATEGORY_STYLES: Record<string, { bg: string; fg: string; border: string }
   School: { bg: "#e0e7ff", fg: "#3730a3", border: "#a5b4fc" },
   Project: { bg: "#fef3c7", fg: "#b45309", border: "#fcd34d" },
   Shopping: { bg: "#ffedd5", fg: "#c2410c", border: "#fdba74" },
-  "Free Note": { bg: "#e0f2fe", fg: "#0369a1", border: "#7dd3fc" },
 };
 
 function getCategoryStyle(category: string): { bg: string; fg: string; border: string } {
   return CATEGORY_STYLES[category] ?? { bg: "#f1f5f9", fg: "#334155", border: "#cbd5e1" };
+}
+
+function isFreeNote(category: string): boolean {
+  const c = category.trim().toLowerCase();
+  return c === "" || c === "free note" || c === "thought";
+}
+
+function stripCategoryPrefix(text: string): string {
+  return text.replace(/^(free\s*note|thought)\s*[:\-–—]\s*/i, "").trim();
 }
 
 export function formatLocalTime(epochSec: number, tzOffsetSec: number): string {
@@ -57,91 +65,89 @@ function escapeHtml(str: string): string {
 }
 
 function renderDigest(structured: GeminiStructuredOutput, thoughts: Thought[], tzOffsetSec: number): DigestPayload {
-  const isSingle = thoughts.length === 1;
+  const isSingle = structured.items.length === 1;
+  const cleanHeadline = stripCategoryPrefix(structured.headline) || "Watch note";
+  const subject = `Thought - ${cleanHeadline}`.slice(0, 85);
+
+  // Markdown version (for plain-text email + future adapters)
   const mdLines: string[] = [];
-
-  if (!isSingle && structured.highlights.length > 0) {
-    mdLines.push("## Key Takeaways");
-    for (const h of structured.highlights) {
-      mdLines.push(`- ${h}`);
+  if (isSingle) {
+    const only = structured.items[0];
+    const catPrefix = !isFreeNote(only.category) ? `[${only.category}] ` : "";
+    mdLines.push(`${catPrefix}${only.summary}`);
+    mdLines.push(`_${only.time}_`);
+  } else {
+    for (const item of structured.items) {
+      const catPrefix = !isFreeNote(item.category) ? `[${item.category}] ` : "";
+      mdLines.push(`- ${catPrefix}${item.summary} (${item.time})`);
     }
-    mdLines.push("");
   }
-
-  for (const sec of structured.sections) {
-    mdLines.push(`## ${sec.category}`);
-    for (const item of sec.items) {
-      mdLines.push(`- **${item.time}** — ${item.summary}`);
-    }
-    mdLines.push("");
-  }
-
+  mdLines.push("");
   mdLines.push("---");
-  mdLines.push("### Raw Watch Log");
+  mdLines.push("Raw Watch Log:");
   for (const t of thoughts) {
     mdLines.push(formatThoughtLine(t, tzOffsetSec));
   }
 
-  const timeSpan =
-    thoughts.length === 1
-      ? formatLocalTime(thoughts[0].ts, tzOffsetSec)
-      : `${formatLocalTime(thoughts[0].ts, tzOffsetSec)} – ${formatLocalTime(thoughts[thoughts.length - 1].ts, tzOffsetSec)}`;
-
-  const highlightsHtml =
-    !isSingle && structured.highlights.length > 0
-      ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;padding:14px 16px;border-radius:10px;margin-bottom:20px;">
-          <div style="font-weight:700;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#1d4ed8;margin-bottom:8px;">Key Takeaways</div>
-          <ul style="margin:0;padding-left:18px;color:#0f172a;font-size:14px;">
-            ${structured.highlights.map((h) => `<li style="margin:5px 0;">${escapeHtml(h)}</li>`).join("")}
-          </ul>
-        </div>`
+  // Minimal, uncrowded HTML body
+  let mainContentHtml: string;
+  if (isSingle) {
+    const only = structured.items[0];
+    const badgeHtml = !isFreeNote(only.category)
+      ? (() => {
+          const st = getCategoryStyle(only.category);
+          return `<span style="display:inline-block;background:${st.bg};color:${st.fg};border:1px solid ${st.border};font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;margin-right:8px;vertical-align:middle;">${escapeHtml(only.category)}</span>`;
+        })()
       : "";
 
-  const sectionsHtml = structured.sections
-    .map((sec) => {
-      const style = getCategoryStyle(sec.category);
-      return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:14px;">
-        <div style="margin-bottom:10px;">
-          <span style="display:inline-block;background:${style.bg};color:${style.fg};border:1px solid ${style.border};font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;">
-            ${escapeHtml(sec.category)}
-          </span>
-        </div>
-        <ul style="margin:0;padding-left:18px;color:#0f172a;font-size:15px;">
-          ${sec.items
-            .map(
-              (item) =>
-                `<li style="margin:7px 0;"><span style="color:#64748b;font-size:12px;font-weight:600;">${escapeHtml(item.time)}</span><br/><span>${escapeHtml(item.summary)}</span></li>`
-            )
-            .join("")}
-        </ul>
+    mainContentHtml = `
+      <div style="font-size:21px;font-weight:700;color:#f8fafc;line-height:1.35;margin:8px 0 12px 0;">
+        ${escapeHtml(stripCategoryPrefix(only.summary))}
+      </div>
+      <div style="font-size:12px;color:#94a3b8;">
+        ${badgeHtml}<span style="vertical-align:middle;">${escapeHtml(only.time)}</span>
       </div>`;
-    })
-    .join("");
+  } else {
+    const listItemsHtml = structured.items
+      .map((item) => {
+        const badgeHtml = !isFreeNote(item.category)
+          ? (() => {
+              const st = getCategoryStyle(item.category);
+              return `<span style="display:inline-block;background:${st.bg};color:${st.fg};border:1px solid ${st.border};font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;margin-right:6px;">${escapeHtml(item.category)}</span>`;
+            })()
+          : "";
+        return `<li style="margin:10px 0;color:#f8fafc;font-size:15px;line-height:1.45;">
+          ${badgeHtml}<span>${escapeHtml(stripCategoryPrefix(item.summary))}</span>
+          <span style="color:#94a3b8;font-size:12px;margin-left:6px;">(${escapeHtml(item.time)})</span>
+        </li>`;
+      })
+      .join("");
+
+    mainContentHtml = `
+      <ul style="margin:10px 0 4px 0;padding-left:18px;">
+        ${listItemsHtml}
+      </ul>`;
+  }
 
   const rawHtml = thoughts
-    .map((t) => `<li style="margin:4px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;">${escapeHtml(formatThoughtLine(t, tzOffsetSec).slice(2))}</li>`)
+    .map(
+      (t) =>
+        `<li style="margin:4px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;">${escapeHtml(formatThoughtLine(t, tzOffsetSec).slice(2))}</li>`
+    )
     .join("");
 
   const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.55;">
-    <div style="max-width:600px;margin:0 auto;padding:24px 16px;">
-      <div style="background:#0f172a;color:#f8fafc;border-radius:14px;padding:18px 20px;margin-bottom:18px;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#38bdf8;margin-bottom:6px;">
-          Garmin Quick Thought &bull; ${thoughts.length === 1 ? "1 Note" : `${thoughts.length} Notes`}
+  <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.5;">
+    <div style="max-width:560px;margin:0 auto;padding:20px 14px;">
+      <div style="background:#0f172a;color:#f8fafc;border-radius:14px;padding:18px 20px;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#38bdf8;">
+          Garmin Quick Thought${thoughts.length > 1 ? ` &bull; ${thoughts.length} Notes` : ""}
         </div>
-        <div style="font-size:19px;font-weight:700;line-height:1.3;margin-bottom:6px;">
-          ${escapeHtml(structured.subject)}
-        </div>
-        <div style="font-size:12px;color:#94a3b8;">
-          ${escapeHtml(timeSpan)}
-        </div>
+        ${mainContentHtml}
       </div>
 
-      ${highlightsHtml}
-      ${sectionsHtml}
-
-      <details style="margin-top:20px;background:#f1f5f9;border-radius:10px;padding:10px 14px;color:#475569;font-size:12px;">
+      <details style="margin-top:14px;background:#f1f5f9;border-radius:10px;padding:10px 14px;color:#475569;font-size:12px;">
         <summary style="cursor:pointer;font-weight:600;">Raw Watch Log (${thoughts.length})</summary>
         <ul style="padding-left:18px;margin:8px 0 0 0;">${rawHtml}</ul>
       </details>
@@ -150,7 +156,7 @@ function renderDigest(structured: GeminiStructuredOutput, thoughts: Thought[], t
 </html>`;
 
   return {
-    subject: structured.subject,
+    subject,
     markdown: mdLines.join("\n"),
     html,
     thoughtCount: thoughts.length,
@@ -158,66 +164,82 @@ function renderDigest(structured: GeminiStructuredOutput, thoughts: Thought[], t
 }
 
 function buildFallbackOutput(thoughts: Thought[], tzOffsetSec: number): GeminiStructuredOutput {
-  const byCategory = new Map<string, { time: string; summary: string }[]>();
-  for (const t of thoughts) {
-    const cat = t.category || "Thought";
-    const list = byCategory.get(cat) ?? [];
+  const items: CleanedItem[] = thoughts.map((t) => {
     const hints = (t.hints ?? []).map((h) => h.trim()).filter(Boolean);
     const text = (t.text ?? "").trim();
-    const combined = [...hints, text].filter(Boolean).join(" ") || "Category logged (no hint)";
-    list.push({ time: formatLocalTime(t.ts, tzOffsetSec), summary: combined });
-    byCategory.set(cat, list);
-  }
-
-  const sections: GeminiSection[] = Array.from(byCategory.entries()).map(([category, items]) => ({
-    category,
-    items,
-  }));
-
-  const firstContent = [...(thoughts[0].hints ?? []), thoughts[0].text ?? ""]
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join(" ");
-
-  const subject =
-    thoughts.length === 1
-      ? `${thoughts[0].category || "Thought"}: ${firstContent || formatLocalTime(thoughts[0].ts, tzOffsetSec)}`
-      : `${thoughts.length} Watch Thoughts (${formatLocalTime(thoughts[thoughts.length - 1].ts, tzOffsetSec)})`;
-
-  return {
-    subject: subject.slice(0, 75),
-    highlights: [],
-    sections,
-  };
-}
-
-async function callGeminiWithRetry(endpoint: string, apiKey: string, prompt: string): Promise<Response> {
-  const body = JSON.stringify({
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-    },
+    const raw = [...hints, text].filter(Boolean).join(" ");
+    const cat = t.category || "";
+    const summary = raw || (!isFreeNote(cat) ? `${cat} reminder` : "Quick note");
+    return {
+      time: formatLocalTime(t.ts, tzOffsetSec),
+      category: cat,
+      summary,
+    };
   });
 
-  const headers = {
-    "Content-Type": "application/json",
-    "x-goog-api-key": apiKey,
-  };
+  const headline =
+    items.length === 1
+      ? items[0].summary
+      : `${items.length} notes (${items[0].summary})`;
 
-  let res = await fetch(endpoint, { method: "POST", headers, body });
-  if (res.status === 429 || res.status >= 500) {
-    await new Promise((resolve) => setTimeout(resolve, 750));
-    res = await fetch(endpoint, { method: "POST", headers, body });
+  return { headline: headline.slice(0, 65), items };
+}
+
+async function callGeminiModel(
+  model: string,
+  apiKey: string,
+  prompt: string,
+  timeoutMs = 5000
+): Promise<{ ok: true; text: string } | { ok: false; status: number; detail: string }> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+        },
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      return { ok: false, status: res.status, detail: await res.text() };
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const answerParts = parts
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text as string);
+    const rawText = (answerParts.length > 0 ? answerParts : parts.map((p) => p.text ?? "")).join("").trim();
+    return { ok: true, text: rawText };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { ok: false, status: 0, detail };
+  } finally {
+    clearTimeout(timer);
   }
-  return res;
 }
 
 export async function summarizeThoughts(
   thoughts: Thought[],
   tzOffsetSec: number,
   env: Env
-): Promise<{ digest: DigestPayload; usedFallback: boolean }> {
+): Promise<{ digest: DigestPayload; usedFallback: boolean; modelUsed: string | null }> {
   const sorted = [...thoughts].sort((a, b) => a.ts - b.ts);
   const rawList = sorted.map((t) => formatThoughtLine(t, tzOffsetSec)).join("\n");
 
@@ -225,81 +247,79 @@ export async function summarizeThoughts(
     return {
       digest: renderDigest(buildFallbackOutput(sorted, tzOffsetSec), sorted, tzOffsetSec),
       usedFallback: true,
+      modelUsed: null,
     };
   }
 
-  const model = env.GEMINI_MODEL || "gemini-flash-latest";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const isSingle = sorted.length === 1;
+  const primaryModel = env.GEMINI_MODEL || "gemini-flash-lite-latest";
+  const candidateModels = Array.from(
+    new Set([primaryModel, "gemini-flash-lite-latest", "gemini-flash-latest"])
+  );
 
-  const prompt = `You are a concise, thoughtful personal assistant organizing quick notes captured on a 5-button Garmin watch (day and night).
+  const prompt = `Clean up quick notes typed on a 5-button Garmin watch.
 
-Raw watch entries:
+Raw entries:
 ${rawList}
 
 Rules:
-1. Clean up watch shorthand, capitalization, and minor typos into natural, crisp phrasing.
-2. NEVER invent facts or details that weren't in the input.
-3. If an entry says "(no hint — category & time only)", phrase it as a helpful time-anchored memory cue (e.g., "Quick Health reminder logged — pause and recall what came to mind around this time").
-4. Group entries by category and keep each entry's exact timestamp.
-5. Write a crisp email subject line (max 65 chars, no emojis). For a single note, make it directly describe that note (e.g., "To-do: Call Mom").
-6. ${isSingle ? 'Return an empty "highlights" array [] since there is only 1 note.' : 'Provide 1-3 short, non-redundant bullet highlights prioritizing actionable to-dos and standout ideas.'}
+1. Expand abbreviations, missing vowels, shorthand, and typos into clean natural English (e.g., "Txt frnd" -> "Text friend", "cll dntst" -> "Call dentist", "ToDo watch" -> "To-do: watch").
+2. NEVER invent details that weren't in the input.
+3. NEVER prefix with "Free Note:" or "Thought:". Just output the clean note itself.
+4. If an entry says "(no hint — category & time only)", output a short cue like "Health reminder" (using its category).
+5. "headline" will be placed right after "Thought - " in the email subject (max 60 chars, no emojis). For 1 note, set "headline" to the cleaned note itself (e.g. "Text friend"). For multiple notes, write a brief summary (e.g. "Call Mom, watch notes & Health").
 
-Return ONLY valid JSON matching this schema:
+Return ONLY valid JSON:
 {
-  "subject": "string",
-  "highlights": ["string"],
-  "sections": [
-    {
-      "category": "string",
-      "items": [
-        { "time": "string", "summary": "string" }
-      ]
-    }
+  "headline": "string",
+  "items": [
+    { "time": "string", "category": "string", "summary": "string" }
   ]
 }`;
 
-  try {
-    const res = await callGeminiWithRetry(endpoint, env.GEMINI_API_KEY, prompt);
-
-    if (!res.ok) {
-      console.error("Gemini API error:", res.status, await res.text());
-      return {
-        digest: renderDigest(buildFallbackOutput(sorted, tzOffsetSec), sorted, tzOffsetSec),
-        usedFallback: true,
-      };
+  for (const model of candidateModels) {
+    const result = await callGeminiModel(model, env.GEMINI_API_KEY, prompt, 5000);
+    if (!result.ok) {
+      console.error(`Gemini error (${model}, status ${result.status}):`, result.detail);
+      continue;
     }
 
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
-    const parsed = JSON.parse(cleaned) as Partial<GeminiStructuredOutput>;
+    try {
+      const cleaned = result.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+      const parsed = JSON.parse(cleaned) as Partial<GeminiStructuredOutput>;
 
-    if (
-      typeof parsed.subject === "string" &&
-      Array.isArray(parsed.sections) &&
-      parsed.sections.length > 0
-    ) {
-      const normalized: GeminiStructuredOutput = {
-        subject: parsed.subject.trim().slice(0, 80) || "Watch Thoughts",
-        highlights: Array.isArray(parsed.highlights)
-          ? parsed.highlights.filter((h): h is string => typeof h === "string" && h.trim().length > 0)
-          : [],
-        sections: parsed.sections,
-      };
-      return {
-        digest: renderDigest(normalized, sorted, tzOffsetSec),
-        usedFallback: false,
-      };
+      if (
+        typeof parsed.headline === "string" &&
+        Array.isArray(parsed.items) &&
+        parsed.items.length > 0
+      ) {
+        const validItems: CleanedItem[] = parsed.items
+          .filter((i): i is CleanedItem => Boolean(i && typeof i.summary === "string"))
+          .map((i, idx) => ({
+            time: typeof i.time === "string" && i.time.trim() ? i.time : formatLocalTime(sorted[Math.min(idx, sorted.length - 1)].ts, tzOffsetSec),
+            category: typeof i.category === "string" ? i.category : sorted[Math.min(idx, sorted.length - 1)].category || "",
+            summary: stripCategoryPrefix(i.summary),
+          }));
+
+        if (validItems.length > 0) {
+          return {
+            digest: renderDigest(
+              { headline: parsed.headline.trim().slice(0, 65), items: validItems },
+              sorted,
+              tzOffsetSec
+            ),
+            usedFallback: false,
+            modelUsed: model,
+          };
+        }
+      }
+    } catch (err) {
+      console.error(`Gemini JSON parse failed (${model}):`, err);
     }
-  } catch (err) {
-    console.error("Gemini summarize fallback triggered:", err);
   }
 
   return {
     digest: renderDigest(buildFallbackOutput(sorted, tzOffsetSec), sorted, tzOffsetSec),
     usedFallback: true,
+    modelUsed: null,
   };
 }

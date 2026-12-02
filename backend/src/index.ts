@@ -69,9 +69,9 @@ export default {
       return jsonResponse({
         ok: true,
         service: "garmin-thought-capture",
-        version: "1.1.0",
+        version: "1.2.0",
         delivery: env.DELIVERY_PROVIDER || "email",
-        model: env.GEMINI_MODEL || "gemini-flash-latest",
+        model: env.GEMINI_MODEL || "gemini-flash-lite-latest",
       });
     }
 
@@ -117,7 +117,7 @@ export default {
           : 0;
 
       try {
-        const { digest, usedFallback } = await summarizeThoughts(validThoughts, tzOffsetSec, env);
+        const { digest, usedFallback, modelUsed } = await summarizeThoughts(validThoughts, tzOffsetSec, env);
         const adapter = createDeliveryAdapter(env);
         await adapter.send(digest);
 
@@ -126,6 +126,7 @@ export default {
             event: "thoughts_delivered",
             count: validThoughts.length,
             deliveredVia: adapter.name,
+            modelUsed,
             usedFallback,
             ms: Date.now() - startedAt,
           })
@@ -135,6 +136,7 @@ export default {
           ok: true,
           acceptedIds: validThoughts.map((t) => t.id),
           deliveredVia: adapter.name,
+          modelUsed,
           subject: digest.subject,
           usedFallback,
         });
